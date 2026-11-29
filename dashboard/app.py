@@ -263,6 +263,24 @@ UNIDADES = {
     "Bacia do Paraná": [r"\bbacia do paraná\b", r"\bbacia do parana\b"],
 }
 
+# Nomes geotectônicos/regionais buscados nos documentos.
+# A lista é um VOCABULÁRIO DE BUSCA, não uma lista de domínios comprovadamente
+# estudados: a confirmação depende da leitura do contexto e da área-objeto.
+DOMINIOS_GEOLOGICOS = {
+    "Faixa Brasília": [r"\bfaixa brasília\b", r"\bfaixa brasilia\b", r"\bbrasília fold belt\b", r"\bbrasilia fold belt\b"],
+    "Arco Magmático de Goiás": [r"\barco magmático de goiás\b", r"\barco magmatico de goias\b", r"\bgoiás magmatic arc\b", r"\bgoias magmatic arc\b"],
+    "Maciço de Goiás": [r"\bmaciço de goiás\b", r"\bmacico de goias\b", r"\bgoiás massif\b", r"\bgoias massif\b"],
+    "Cráton São Francisco": [r"\bcráton (?:do |de )?são francisco\b", r"\bcraton (?:do |de )?sao francisco\b", r"\bsão francisco craton\b", r"\bsao francisco craton\b"],
+    "Bacia do Paraná": [r"\bbacia do paraná\b", r"\bbacia do parana\b", r"\bparaná basin\b", r"\bparana basin\b"],
+    "Bacia do Parnaíba": [r"\bbacia do parnaíba\b", r"\bbacia do parnaiba\b", r"\bparnaíba basin\b", r"\bparnaiba basin\b"],
+    "Bacia Sanfranciscana": [r"\bbacia sanfranciscana\b", r"\bsanfranciscana basin\b"],
+    "Arco Magmático de Arenópolis": [r"\barco magmático de arenópolis\b", r"\barco magmatico de arenopolis\b", r"\barenópolis magmatic arc\b", r"\barenopolis magmatic arc\b"],
+    "Arco Magmático de Mara Rosa": [r"\barco magmático de mara rosa\b", r"\barco magmatico de mara rosa\b", r"\bmara rosa magmatic arc\b"],
+    "Complexo de Niquelândia": [r"\bcomplexo de niquelândia\b", r"\bcomplexo de niquelandia\b", r"\bniquelândia complex\b", r"\bniquelandia complex\b"],
+    "Complexo de Barro Alto": [r"\bcomplexo de barro alto\b", r"\bbarro alto complex\b"],
+    "Complexo de Cana Brava": [r"\bcomplexo de cana brava\b", r"\bcana brava complex\b"],
+}
+
 # Padrões identificam MENÇÕES nos PDFs, sem inferir uso metodológico.
 # Evitar siglas curtas isoladas (p.ex. GPR ou EM), que geram falsos positivos.
 METODOS_MAPEAMENTO = {
@@ -298,7 +316,7 @@ def extrair_pdf(caminho, sha, limite_paginas=500):
             if not texto:
                 continue
             paginas_texto += 1
-            for classe, vocabulario in [("Mineral", MINERAIS), ("Município (menção)", MUNICIPIOS), ("Unidade geológica", UNIDADES), ("Método de mapeamento (menção)", METODOS_MAPEAMENTO)]:
+            for classe, vocabulario in [("Mineral", MINERAIS), ("Município (menção)", MUNICIPIOS), ("Unidade geológica", UNIDADES), ("Domínio geológico (menção)", DOMINIOS_GEOLOGICOS), ("Método de mapeamento (menção)", METODOS_MAPEAMENTO)]:
                 for termo, padroes in vocabulario.items():
                     ocorrencias = []
                     for padrao in padroes:
@@ -409,6 +427,73 @@ if auto_extracao:
                 "As páginas são páginas físicas do PDF. O relatório é atualizado "
                 "a partir dos arquivos analisados e não modifica automaticamente "
                 "o catálogo-mestre do GitHub."
+            )
+        st.divider()
+        st.subheader("Domínios geológicos mencionados nos estudos")
+        st.caption(
+            "Identificação automática de nomes de domínios, faixas, arcos, "
+            "bacias e complexos geológicos nos PDFs. Resultados representam "
+            "menções textuais, NÃO confirmação de que o domínio foi objeto "
+            "de estudo nem sua delimitação espacial. Verifique o contexto."
+        )
+        dominios = df_candidatos[
+            df_candidatos["classe"] == "Domínio geológico (menção)"
+        ].copy()
+        if dominios.empty:
+            st.info(
+                "Nenhum domínio do vocabulário inicial foi mencionado nos PDFs "
+                "analisados. Amplie o vocabulário ou o conjunto de documentos."
+            )
+        else:
+            d_distintos = dominios.drop_duplicates(["caminho", "termo"])
+            ranking_dominios = (
+                d_distintos.groupby("termo", as_index=False)
+                .agg(documentos_com_mencao=("caminho", "nunique"))
+                .sort_values("documentos_com_mencao", ascending=False)
+            )
+            d1, d2 = st.columns(2)
+            d1.metric("Domínios mencionados", d_distintos["termo"].nunique())
+            d2.metric("Documentos com menções", d_distintos["caminho"].nunique())
+            st.plotly_chart(
+                px.bar(
+                    ranking_dominios,
+                    x="termo", y="documentos_com_mencao",
+                    title="Domínios geológicos mencionados por documento",
+                    labels={
+                        "termo": "Domínio / unidade regional",
+                        "documentos_com_mencao": "Documentos com menção"
+                    },
+                ),
+                use_container_width=True,
+            )
+            dominio_selecionado = st.multiselect(
+                "Filtrar domínios geológicos",
+                sorted(dominios["termo"].unique()),
+                default=sorted(dominios["termo"].unique()),
+                key="geogoias_filtro_dominios"
+            )
+            evidencias_dominios = dominios[
+                dominios["termo"].isin(dominio_selecionado)
+            ]
+            st.dataframe(
+                evidencias_dominios[
+                    ["termo", "caminho", "pagina_pdf",
+                     "mencoes_pagina", "trecho", "status"]
+                ],
+                hide_index=True,
+                use_container_width=True,
+            )
+            st.download_button(
+                "Baixar domínios e evidências (CSV)",
+                evidencias_dominios.to_csv(index=False).encode("utf-8-sig"),
+                file_name="geogoias_dominios_geologicos_mencoes.csv",
+                mime="text/csv",
+                key="download_dominios_geologicos",
+            )
+            st.caption(
+                "Página física do PDF; contagens podem incluir cópias de um "
+                "mesmo estudo armazenadas em caminhos diferentes. Classificação "
+                "de domínio estudado depende de validação documental."
             )
         filtro_classe = st.multiselect("Filtrar evidências", sorted(df_candidatos["classe"].unique()), default=sorted(df_candidatos["classe"].unique()))
         st.dataframe(df_candidatos[df_candidatos["classe"].isin(filtro_classe)], hide_index=True, use_container_width=True)
