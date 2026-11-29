@@ -123,6 +123,34 @@ def carregar_limite_goias():
     return dados
 
 
+NOMES_CAMADAS = {
+    "afloramentos_sig": "Afloramentos SIG",
+    "folhas_1_100000": "Folhas Geológicas 1:100.000",
+    "geocronologia": "Geocronologia",
+    "litologia_sig": "Litologia SIG",
+    "petrografia_sig": "Petrografia SIG",
+    "levantamento_aerogeofisico_1000": "Levantamento Aerogeofísico 1000",
+    "levantamento_aerogeofisico_2000": "Levantamento Aerogeofísico 2000",
+    "levantamento_aerogeofisico_3000": "Levantamento Aerogeofísico 3000",
+    "levantamento_aerogeofisico_4000": "Levantamento Aerogeofísico 4000",
+    "geoquimica_sig4000": "Geoquímica SIG4000",
+    "distritos_auriferos": "Distritos Auríferos",
+    "ocorrencias_minerais": "Ocorrências Minerais",
+    "potencial_mineral_sig": "Potencial Mineral SIG",
+    "recursos_minerais_pdac_2024": "Recursos Minerais PDAC - 2024",
+    "recursos_minerais_sig_litio": "Recursos Minerais SIG Lítio",
+    "recursos_minerais_sig_uranio": "Recursos Minerais SIG Urânio",
+    "recursos_minerais_sig": "Recursos Minerais SIG",
+    "empreendimento_mineiro_sig": "Empreendimento Mineiro SIG",
+}
+
+
+def nome_camada(caminho):
+    """Exibe nome curto no seletor sem perder o caminho real usado na leitura."""
+    pasta = Path(caminho).parent.name
+    return NOMES_CAMADAS.get(pasta, pasta.replace("_", " ").title())
+
+
 def mostrar_mapa_geologico():
     st.subheader("Mapas geocientíficos do SGB — Goiás")
     camadas = listar_camadas()
@@ -135,6 +163,7 @@ def mostrar_mapa_geologico():
         list(camadas),
         default=predefinido,
         max_selections=3,
+        format_func=nome_camada,
         key="camadas_sgb",
     )
     if not selecao:
