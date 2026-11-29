@@ -96,6 +96,15 @@ except requests.RequestException as e:
     st.caption(str(e))
     st.stop()
 
+# Simulador energético: parâmetros transparentes, sem tratar menções como valores observados.
+st.divider()
+try:
+    from cenarios_energia import mostrar_cenarios_energia
+    mostrar_cenarios_energia(tree)
+except Exception as erro_cenarios:
+    st.error("Não foi possível carregar os cenários de energia.")
+    st.exception(erro_cenarios)
+
 records = []
 for item in tree:
     if item.get("type") != "blob":
