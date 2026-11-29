@@ -263,6 +263,24 @@ UNIDADES = {
     "Bacia do Paraná": [r"\bbacia do paraná\b", r"\bbacia do parana\b"],
 }
 
+# Padrões identificam MENÇÕES nos PDFs, sem inferir uso metodológico.
+# Evitar siglas curtas isoladas (p.ex. GPR ou EM), que geram falsos positivos.
+METODOS_MAPEAMENTO = {
+    "Gravimetria": [r"\bgravimetria\b", r"\bgravimétric[oa]s?\b", r"\bgravimetric[oa]s?\b", r"\bgravity survey\b", r"\bgravity anomalies\b"],
+    "Magnetometria": [r"\bmagnetometria\b", r"\bmagnetométric[oa]s?\b", r"\bmagnetometric\b", r"\baeromagnetometria\b", r"\baeromagnétic[oa]s?\b", r"\baeromagnetic\b"],
+    "Gamaespectrometria": [r"\bgama[\s-]?espectrometria\b", r"\bgama[\s-]?espectrométric[oa]s?\b", r"\bgamma[\s-]?ray spectrometr(?:y|ic)\b", r"\bradiometria\b", r"\baerogamaespectrometria\b"],
+    "Sísmica": [r"\bsísmica de reflexão\b", r"\bsísmica de refração\b", r"\bseismic reflection\b", r"\bseismic refraction\b", r"\blevantamento sísmico\b", r"\bseismic survey\b"],
+    "Eletrorresistividade": [r"\beletrorresistividade\b", r"\beletrorresistivimetria\b", r"\belectrical resistivity\b", r"\btomografia elétrica\b", r"\belectrical resistivity tomography\b"],
+    "Eletromagnetometria": [r"\beletromagnetometria\b", r"\beletromagnétic[oa]s?\b", r"\belectromagnetic survey\b", r"\btime[\s-]domain electromagnetic\b", r"\bmagnetotelúric[oa]s?\b", r"\bmagnetotelluric\b"],
+    "GPR (georradar)": [r"\bgeorradar\b", r"\bground[\s-]penetrating radar\b", r"\bradar de penetração no solo\b"],
+    "Sensoriamento remoto": [r"\bsensoriamento remoto\b", r"\bremote sensing\b", r"\bimagens? de satélite\b", r"\bsatellite imagery\b", r"\bimageamento hiperespectral\b"],
+    "Fotogrametria": [r"\bfotogrametria\b", r"\bphotogrammetry\b", r"\baerofotogrametria\b"],
+    "Cartografia geológica": [r"\bmapeamento geológico\b", r"\bcartografia geológica\b", r"\bgeological mapping\b", r"\blevantamento geológico\b"],
+    "Geoquímica": [r"\bprospecção geoquímica\b", r"\bmapeamento geoquímico\b", r"\blevantamento geoquímico\b", r"\bgeochemical survey\b", r"\bgeoquímica de solos\b", r"\bgeoquímica de sedimentos\b"],
+    "Sondagem / perfuração": [r"\bsondagem(?:s)? rotativa(?:s)?\b", r"\bsondagem(?:s)? diamantada(?:s)?\b", r"\bdiamond drilling\b", r"\bdrill(?:ing)? core\b"],
+    "Geocronologia": [r"\bgeocronologia\b", r"\bgeochronology\b", r"\bdatação u[\s-]?pb\b", r"\bu[\s-]?pb dating\b", r"\bar[\s-]?ar dating\b"],
+}
+
 @st.cache_data(ttl=86400, show_spinner=False)
 def extrair_pdf(caminho, sha, limite_paginas=500):
     """Retorna menções textuais. SHA invalida cache quando PDF muda no GitHub."""
@@ -280,7 +298,7 @@ def extrair_pdf(caminho, sha, limite_paginas=500):
             if not texto:
                 continue
             paginas_texto += 1
-            for classe, vocabulario in [("Mineral", MINERAIS), ("Município (menção)", MUNICIPIOS), ("Unidade geológica", UNIDADES)]:
+            for classe, vocabulario in [("Mineral", MINERAIS), ("Município (menção)", MUNICIPIOS), ("Unidade geológica", UNIDADES), ("Método de mapeamento (menção)", METODOS_MAPEAMENTO)]:
                 for termo, padroes in vocabulario.items():
                     ocorrencias = []
                     for padrao in padroes:
@@ -341,6 +359,57 @@ if auto_extracao:
             if not da.empty:
                 cont = da.groupby("termo").size().reset_index(name="documentos_com_mencao")
                 st.plotly_chart(px.bar(cont, x="termo", y="documentos_com_mencao", title="Municípios mencionados nos PDFs (não validados)"), use_container_width=True)
+        st.divider()
+        st.subheader("Métodos de mapeamento mencionados nos estudos")
+        st.caption(
+            "Busca textual de métodos geofísicos, geológicos, geoquímicos e de "
+            "sensoriamento remoto. Uma menção não prova aplicação do método no "
+            "estudo: pode ocorrer em revisão bibliográfica, legendas ou referências. "
+            "Confira página e trecho antes de classificar como método utilizado."
+        )
+        metodos = df_candidatos[df_candidatos["classe"] == "Método de mapeamento (menção)"].copy()
+        if metodos.empty:
+            st.info("Nenhuma menção dos métodos cadastrados foi encontrada nos PDFs analisados.")
+        else:
+            documentos_metodos = metodos.drop_duplicates(["caminho", "termo"])
+            contagem_metodos = (
+                documentos_metodos.groupby("termo", as_index=False)
+                .agg(documentos_com_mencao=("caminho", "nunique"))
+                .sort_values("documentos_com_mencao", ascending=False)
+            )
+            cm1, cm2 = st.columns(2)
+            cm1.metric("Métodos mencionados", documentos_metodos["termo"].nunique())
+            cm2.metric("Estudos com menções", documentos_metodos["caminho"].nunique())
+            st.plotly_chart(
+                px.bar(
+                    contagem_metodos, x="termo", y="documentos_com_mencao",
+                    title="Documentos que mencionam cada método",
+                    labels={"termo": "Método", "documentos_com_mencao": "Documentos"},
+                ), use_container_width=True
+            )
+            filtro_metodos = st.multiselect(
+                "Filtrar métodos de mapeamento",
+                sorted(metodos["termo"].unique()),
+                default=sorted(metodos["termo"].unique()),
+                key="metodos_sgb_filtro"
+            )
+            vis_metodos = metodos[metodos["termo"].isin(filtro_metodos)]
+            st.dataframe(
+                vis_metodos[["termo", "caminho", "pagina_pdf", "mencoes_pagina", "trecho", "status"]],
+                hide_index=True, use_container_width=True
+            )
+            st.download_button(
+                "Baixar métodos identificados e evidências (CSV)",
+                data=vis_metodos.to_csv(index=False).encode("utf-8-sig"),
+                file_name="geogoias_metodos_mapeamento_mencoes.csv",
+                mime="text/csv",
+                key="download_metodos_sgb"
+            )
+            st.caption(
+                "As páginas são páginas físicas do PDF. O relatório é atualizado "
+                "a partir dos arquivos analisados e não modifica automaticamente "
+                "o catálogo-mestre do GitHub."
+            )
         filtro_classe = st.multiselect("Filtrar evidências", sorted(df_candidatos["classe"].unique()), default=sorted(df_candidatos["classe"].unique()))
         st.dataframe(df_candidatos[df_candidatos["classe"].isin(filtro_classe)], hide_index=True, use_container_width=True)
         st.download_button("Baixar candidatos e evidências (CSV)", data=df_candidatos.to_csv(index=False).encode("utf-8-sig"), file_name="candidatos_geogoias.csv", mime="text/csv")
