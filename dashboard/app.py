@@ -33,26 +33,6 @@ st.set_page_config(page_title="GeoGoiás | Inventário geocientífico", page_ico
 st.title("GeoGoiás | Inteligência Geocientífica")
 st.caption("Inventário dinâmico dos arquivos do repositório público · Fonte: GitHub · Sem dados ilustrativos")
 
-# Mapa integrado dos polos minerais e da infraestrutura energética/logística.
-st.divider()
-try:
-    from mapa_infraestrutura import mostrar_mapa_infraestrutura
-    mostrar_mapa_infraestrutura()
-except Exception as erro_infra:
-    st.warning("O mapa de infraestrutura não pôde ser carregado nesta execução.")
-    st.caption(str(erro_infra))
-
-# Mapa vetorial SGB: exibido antes das análises pesadas de PDFs.
-st.divider()
-try:
-    from mapa_geologico import mostrar_mapa_geologico
-    mostrar_mapa_geologico()
-except Exception as erro_mapa_sgb:
-    st.error("A seção de mapas SGB não pôde ser carregada.")
-    st.exception(erro_mapa_sgb)
-
-
-
 @st.cache_data(ttl=900, show_spinner=False)
 def load_tree():
     url = f"{API}/git/trees/{BRANCH}?recursive=1"
@@ -104,15 +84,6 @@ except requests.RequestException as e:
     st.error("Não foi possível consultar o repositório pelo GitHub. Verifique a conexão e se o repositório está público.")
     st.caption(str(e))
     st.stop()
-
-# Simulador energético: parâmetros transparentes, sem tratar menções como valores observados.
-st.divider()
-try:
-    from cenarios_energia import mostrar_cenarios_energia
-    mostrar_cenarios_energia(tree)
-except Exception as erro_cenarios:
-    st.error("Não foi possível carregar os cenários de energia.")
-    st.exception(erro_cenarios)
 
 records = []
 for item in tree:
@@ -522,8 +493,7 @@ if auto_extracao:
 else:
     st.info("Ative a extração para analisar os documentos. O inventário e o catálogo continuam disponíveis acima.")
 
-st.divider()
-st.caption("GeoGoiás · Registros de documentos não equivalem a depósitos, reservas, cobertura territorial ou produção mineral.")
+
 
 
 # ==========================================
@@ -651,3 +621,34 @@ else:
         "a localização exata de depósitos minerais."
     )
 
+# Seções de mapas e cenários — posicionadas após a análise geocientífica.
+st.divider()
+# Mapa vetorial SGB: exibido antes das análises pesadas de PDFs.
+st.divider()
+try:
+    from mapa_geologico import mostrar_mapa_geologico
+    mostrar_mapa_geologico()
+except Exception as erro_mapa_sgb:
+    st.error("A seção de mapas SGB não pôde ser carregada.")
+    st.exception(erro_mapa_sgb)
+
+# Mapa integrado dos polos minerais e da infraestrutura energética/logística.
+st.divider()
+try:
+    from mapa_infraestrutura import mostrar_mapa_infraestrutura
+    mostrar_mapa_infraestrutura()
+except Exception as erro_infra:
+    st.warning("O mapa de infraestrutura não pôde ser carregado nesta execução.")
+    st.caption(str(erro_infra))
+
+# Simulador energético: parâmetros transparentes, sem tratar menções como valores observados.
+st.divider()
+try:
+    from cenarios_energia import mostrar_cenarios_energia
+    mostrar_cenarios_energia(tree)
+except Exception as erro_cenarios:
+    st.error("Não foi possível carregar os cenários de energia.")
+    st.exception(erro_cenarios)
+
+st.divider()
+st.caption("GeoGoiás · Registros de documentos não equivalem a depósitos, reservas, cobertura territorial ou produção mineral.")
