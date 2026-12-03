@@ -1,5 +1,4 @@
 """Pré-extração conservadora de metadados da capa dos PDFs do repositório."""
-from io import BytesIO
 from urllib.parse import quote
 import re
 
@@ -22,7 +21,7 @@ def ler_folha_rosto(caminho, sha):
         metadados = dict(pdf.metadata or {})
         paginas = len(pdf)
     texto = "\n".join(primeiras)
-    linhas = [re.sub(r"\\s+", " ", l).strip() for l in texto.splitlines()]
+    linhas = [re.sub(r"\s+", " ", l).strip() for l in texto.splitlines()]
     linhas = [l for l in linhas if l]
     instituição = ""
     padroes_inst = [
@@ -46,10 +45,10 @@ def ler_folha_rosto(caminho, sha):
     tipo = "Dissertação" if re.search(r"disserta[cç][aã]o de mestrado|disserta[cç][aã]o apresentada", texto, re.I) else (
         "Tese" if re.search(r"tese de doutorado|tese apresentada", texto, re.I) else "")
     orientadores = re.findall(
-        r"(?:orientador(?:a)?|orienta[cç][aã]o)\\s*:\\s*([^\\n]{5,100})",
+        r"(?:orientador(?:a)?|orienta[cç][aã]o)\s*:\s*([^\n]{5,100})",
         texto, flags=re.I,
     )
-    orientador = re.sub(r"^(?:prof(?:a)?\\.?|dr(?:a)?\\.?)\\s*", "", orientadores[0], flags=re.I).strip() if orientadores else ""
+    orientador = re.sub(r"^(?:prof(?:a)?\.?|dr(?:a)?\.?)\s*", "", orientadores[0], flags=re.I).strip() if orientadores else ""
     return {
         "caminho": caminho, "titulo_pdf_metadados_candidato": titulo_pdf,
         "instituicao_detectada": instituição, "tipo_detectado": tipo,
