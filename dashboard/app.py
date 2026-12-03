@@ -33,6 +33,15 @@ st.set_page_config(page_title="GeoGoiás | Inventário geocientífico", page_ico
 st.title("GeoGoiás | Inteligência Geocientífica")
 st.caption("Inventário dinâmico dos arquivos do repositório público · Fonte: GitHub · Sem dados ilustrativos")
 
+# Mapa integrado dos polos minerais e da infraestrutura energética/logística.
+st.divider()
+try:
+    from mapa_infraestrutura import mostrar_mapa_infraestrutura
+    mostrar_mapa_infraestrutura()
+except Exception as erro_infra:
+    st.warning("O mapa de infraestrutura não pôde ser carregado nesta execução.")
+    st.caption(str(erro_infra))
+
 # Mapa vetorial SGB: exibido antes das análises pesadas de PDFs.
 st.divider()
 try:
