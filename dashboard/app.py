@@ -113,6 +113,23 @@ if df.empty:
     st.stop()
 
 with st.sidebar:
+    st.markdown("### Navegação")
+    st.caption("Selecione uma seção para ir diretamente ao conteúdo.")
+    menu_secoes = [
+        ("Distribuição dos arquivos", "distribuicao-dos-arquivos"),
+        ("Catálogo de arquivos", "catalogo-de-arquivos"),
+        ("Catálogo geocientífico enriquecido", "catalogo-geocientifico-enriquecido"),
+        ("Minerais e áreas estudadas", "minerais-e-areas-estudadas"),
+        ("Métodos de mapeamento", "metodos-de-mapeamento-mencionados-nos-estudos"),
+        ("Domínios geológicos", "dominios-geologicos-mencionados-nos-estudos"),
+        ("Mapa interativo de Goiás", "mapa-interativo-de-goias"),
+        ("Mapas geocientíficos SGB", "mapas-geocientificos-do-sgb-goias"),
+        ("Polos minerais × infraestrutura", "polos-minerais-infraestrutura-energetica-e-logistica"),
+        ("Cenários de oferta e demanda", "cenarios-de-oferta-e-demanda-energetica-para-novos-mapeamentos"),
+    ]
+    for titulo, ancora in menu_secoes:
+        st.markdown(f"- [{titulo}](#{ancora})")
+    st.divider()
     st.header("Filtros")
     categories = sorted(df["categoria"].unique().tolist())
     chosen_categories = st.multiselect("Área temática", categories, default=categories)
