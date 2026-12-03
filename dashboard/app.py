@@ -176,13 +176,50 @@ st.dataframe(filtered[["arquivo", "categoria", "tipo", "ano", "extensao", "taman
 st.download_button("Baixar inventário filtrado (CSV)", filtered.to_csv(index=False).encode("utf-8-sig"), "inventario_geogoias.csv", "text/csv")
 
 st.subheader("Catálogo geocientífico enriquecido")
-catalog = load_catalog()
-if catalog is None:
-    st.warning("O catálogo não foi carregado. Confira `07_metadados/catalogo_mestre.csv` no GitHub.")
+catalog_principal = load_catalog()
+catalog_locais = load_repo_csv("07_metadados/catalogo_extraido_pdfs_locais.csv")
+fontes_catalogo = []
+if catalog_principal is not None:
+    catalog_principal.columns = catalog_principal.columns.str.strip()
+    catalog_principal["origem_catalogo"] = "Catálogo mestre (GitHub)"
+    fontes_catalogo.append(catalog_principal)
+if catalog_locais is not None:
+    catalog_locais.columns = catalog_locais.columns.str.strip()
+    catalog_locais["origem_catalogo"] = "Folhas de rosto de PDFs anexados (não hospedados)"
+    fontes_catalogo.append(catalog_locais)
+
+if not fontes_catalogo:
+    st.warning("Nenhum catálogo disponível em 07_metadados.")
+    catalog = None
 else:
-    catalog.columns = catalog.columns.str.strip()
-    st.metric("Registros do catálogo de metadados", len(catalog))
-    st.dataframe(catalog, hide_index=True, use_container_width=True)
+    catalog_completo = pd.concat(fontes_catalogo, ignore_index=True).fillna("")
+    catalog_completo = catalog_completo.drop_duplicates(subset=["caminho"], keep="first")
+    n_duplicados = int(catalog_completo["status_validacao"].str.contains("Duplicado", case=False, na=False).sum())
+    c_a, c_b, c_c = st.columns(3)
+    c_a.metric("Registros catalogados", len(catalog_completo))
+    c_b.metric("Metadados de folhas de rosto", len(catalog_locais) if catalog_locais is not None else 0)
+    c_c.metric("Duplicatas sinalizadas", n_duplicados)
+    st.caption(
+        "Os dados extraídos dos PDFs anexados à conversa foram conferidos nas folhas "
+        "de rosto. Esses arquivos ainda NÃO constam do repositório remoto; por isso "
+        "não foram gerados links fictícios. Títulos, autores, instituições e "
+        "orientadores têm proveniência documental; demais campos não confirmados "
+        "permanecem vazios. Menções em textos não equivalem a recursos minerais."
+    )
+    st.dataframe(
+        catalog_completo, hide_index=True, use_container_width=True,
+        column_config={"url_arquivo": st.column_config.LinkColumn("Documento no GitHub")}
+    )
+    st.download_button(
+        "Baixar catálogo enriquecido consolidado (CSV)",
+        catalog_completo.to_csv(index=False).encode("utf-8-sig"),
+        "geogoias_catalogo_enriquecido_consolidado.csv", "text/csv",
+        key="baixar_catalogo_consolidado",
+    )
+    # Excluir arquivos duplicados das contagens por substância e município.
+    catalog = catalog_completo[
+        ~catalog_completo["status_validacao"].str.contains("Duplicado", case=False, na=False)
+    ].copy()
 
     st.subheader("Minerais e áreas estudadas")
     st.caption("Os gráficos usam apenas campos preenchidos no catálogo. Menções extraídas automaticamente devem ser validadas antes de inclusão.")
