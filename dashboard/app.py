@@ -194,30 +194,7 @@ else:
     ].copy()
 
     st.subheader("Minerais e áreas estudadas")
-    st.caption("Os gráficos usam apenas campos preenchidos no catálogo. Menções extraídas automaticamente devem ser validadas antes de inclusão.")
-
-    def contagem_multivalor(coluna):
-        if coluna not in catalog.columns:
-            return pd.DataFrame(columns=["item", "documentos"])
-        series = catalog[coluna].fillna("").astype(str).str.split(";").explode().str.strip()
-        series = series[series.ne("") & ~series.str.lower().isin(["não informado", "nao informado", "pendente", "nd"])]
-        if series.empty:
-            return pd.DataFrame(columns=["item", "documentos"])
-        return series.value_counts().rename_axis("item").reset_index(name="documentos")
-
-    col1, col2 = st.columns(2)
-    with col1:
-        minerais = contagem_multivalor("substancia")
-        if minerais.empty:
-            st.info("Sem minerais identificados no catálogo: preencha a coluna `substancia` após consultar os PDFs.")
-        else:
-            st.plotly_chart(px.bar(minerais, x="item", y="documentos", title="Documentos por mineral", labels={"item":"Mineral"}), use_container_width=True)
-    with col2:
-        areas = contagem_multivalor("municipio")
-        if areas.empty:
-            st.info("Sem áreas estudadas no catálogo: preencha a coluna `municipio` após consultar os PDFs.")
-        else:
-            st.plotly_chart(px.bar(areas, x="item", y="documentos", title="Documentos por município", labels={"item":"Município"}), use_container_width=True)
+    st.caption("Coordenadas documentadas dos estudos, quando disponíveis no catálogo.")
 
     if {"latitude", "longitude"}.issubset(catalog.columns):
         locations = catalog.copy()
