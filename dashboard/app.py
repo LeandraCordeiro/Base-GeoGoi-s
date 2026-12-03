@@ -216,6 +216,14 @@ else:
         "geogoias_catalogo_enriquecido_consolidado.csv", "text/csv",
         key="baixar_catalogo_consolidado",
     )
+    # Leitura sob demanda dos PDFs publicados: candidatos não validados.
+    try:
+        from extracao_catalogo import mostrar_preextracao_catalogo
+        mostrar_preextracao_catalogo(tree)
+    except Exception as erro_catalogo:
+        st.warning("Não foi possível abrir a extração de metadados dos PDFs.")
+        st.caption(str(erro_catalogo))
+
     # Excluir arquivos duplicados das contagens por substância e município.
     catalog = catalog_completo[
         ~catalog_completo["status_validacao"].str.contains("Duplicado", case=False, na=False)
