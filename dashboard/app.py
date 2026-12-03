@@ -118,7 +118,6 @@ with st.sidebar:
     menu_secoes = [
         ("Distribuição dos arquivos", "distribuicao-dos-arquivos"),
         ("Catálogo de arquivos", "catalogo-de-arquivos"),
-        ("Catálogo geocientífico enriquecido", "catalogo-geocientifico-enriquecido"),
         ("Minerais e áreas estudadas", "minerais-e-areas-estudadas"),
         ("Métodos de mapeamento", "metodos-de-mapeamento-mencionados-nos-estudos"),
         ("Domínios geológicos", "dominios-geologicos-mencionados-nos-estudos"),
@@ -175,56 +174,21 @@ st.dataframe(filtered[["arquivo", "categoria", "tipo", "ano", "extensao", "taman
              column_config={"url": st.column_config.LinkColumn("Abrir arquivo", display_text="Ver no GitHub")})
 st.download_button("Baixar inventário filtrado (CSV)", filtered.to_csv(index=False).encode("utf-8-sig"), "inventario_geogoias.csv", "text/csv")
 
-st.subheader("Catálogo geocientífico enriquecido")
+# Dados do catálogo permanecem como fonte das análises, sem exibir seção própria.
 catalog_principal = load_catalog()
 catalog_locais = load_repo_csv("07_metadados/catalogo_extraido_pdfs_locais.csv")
 fontes_catalogo = []
-if catalog_principal is not None:
-    catalog_principal.columns = catalog_principal.columns.str.strip()
-    catalog_principal["origem_catalogo"] = "Catálogo mestre (GitHub)"
-    fontes_catalogo.append(catalog_principal)
-if catalog_locais is not None:
-    catalog_locais.columns = catalog_locais.columns.str.strip()
-    catalog_locais["origem_catalogo"] = "Folhas de rosto de PDFs anexados (não hospedados)"
-    fontes_catalogo.append(catalog_locais)
+for fonte in (catalog_principal, catalog_locais):
+    if fonte is not None:
+        fonte.columns = fonte.columns.str.strip()
+        fontes_catalogo.append(fonte)
 
 if not fontes_catalogo:
-    st.warning("Nenhum catálogo disponível em 07_metadados.")
-    catalog = None
+    st.subheader("Minerais e áreas estudadas")
+    st.info("Nenhum catálogo disponível para as análises de minerais e municípios.")
 else:
     catalog_completo = pd.concat(fontes_catalogo, ignore_index=True).fillna("")
     catalog_completo = catalog_completo.drop_duplicates(subset=["caminho"], keep="first")
-    n_duplicados = int(catalog_completo["status_validacao"].str.contains("Duplicado", case=False, na=False).sum())
-    c_a, c_b, c_c = st.columns(3)
-    c_a.metric("Registros catalogados", len(catalog_completo))
-    c_b.metric("Metadados de folhas de rosto", len(catalog_locais) if catalog_locais is not None else 0)
-    c_c.metric("Duplicatas sinalizadas", n_duplicados)
-    st.caption(
-        "Os dados extraídos dos PDFs anexados à conversa foram conferidos nas folhas "
-        "de rosto. Esses arquivos ainda NÃO constam do repositório remoto; por isso "
-        "não foram gerados links fictícios. Títulos, autores, instituições e "
-        "orientadores têm proveniência documental; demais campos não confirmados "
-        "permanecem vazios. Menções em textos não equivalem a recursos minerais."
-    )
-    st.dataframe(
-        catalog_completo, hide_index=True, use_container_width=True,
-        column_config={"url_arquivo": st.column_config.LinkColumn("Documento no GitHub")}
-    )
-    st.download_button(
-        "Baixar catálogo enriquecido consolidado (CSV)",
-        catalog_completo.to_csv(index=False).encode("utf-8-sig"),
-        "geogoias_catalogo_enriquecido_consolidado.csv", "text/csv",
-        key="baixar_catalogo_consolidado",
-    )
-    # Leitura sob demanda dos PDFs publicados: candidatos não validados.
-    try:
-        from extracao_catalogo import mostrar_preextracao_catalogo
-        mostrar_preextracao_catalogo(tree)
-    except Exception as erro_catalogo:
-        st.warning("Não foi possível abrir a extração de metadados dos PDFs.")
-        st.caption(str(erro_catalogo))
-
-    # Excluir arquivos duplicados das contagens por substância e município.
     catalog = catalog_completo[
         ~catalog_completo["status_validacao"].str.contains("Duplicado", case=False, na=False)
     ].copy()
