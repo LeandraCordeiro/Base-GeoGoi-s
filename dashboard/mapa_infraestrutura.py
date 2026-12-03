@@ -10,6 +10,7 @@ import pandas as pd
 import requests
 import streamlit as st
 from streamlit_folium import st_folium
+from p3m_camadas import seletor_p3m, adicionar_p3m
 
 CATALOGO = (
     "https://raw.githubusercontent.com/LeandraCordeiro/"
@@ -161,6 +162,7 @@ def mostrar_mapa_infraestrutura():
         st.info("Clique em 'Consultar infraestrutura mapeada' para sobrepor "
                 "os dados de energia e logística na região escolhida.")
 
+    camadas_sgb = seletor_p3m(lat, lon, raio)
     m = folium.Map(location=[lat, lon], zoom_start=9, tiles="OpenStreetMap")
     folium.Circle(
         [lat, lon], radius=raio * 1000, color="#64748b",
@@ -209,6 +211,7 @@ def mostrar_mapa_infraestrutura():
 
     for grupo in grupos.values():
         grupo.add_to(m)
+    adicionar_p3m(m, camadas_sgb)
     folium.LayerControl(collapsed=False).add_to(m)
     st_folium(m, height=570, returned_objects=[], key="infra_mapa")
     if atual:
@@ -234,7 +237,8 @@ def mostrar_mapa_infraestrutura():
             "text/csv",
         )
     st.caption(
-        "Fontes: ocorrencias_minerais.csv — Base GeoGoiás (provisório, sem "
+        "Fontes: GeoSGB/P3M (camadas oficiais consultadas sob demanda), "
+        "ocorrencias_minerais.csv — Base GeoGoiás (provisório, sem "
         "proveniência validada); © OpenStreetMap contributors / Overpass API. "
         "Uso exploratório; antes de decisões de investimento validar com ANEEL, "
         "ONS, ANTT, DNIT e órgãos estaduais competentes."
