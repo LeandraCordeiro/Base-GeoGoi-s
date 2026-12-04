@@ -261,7 +261,7 @@ def mostrar_mapa_documental(arvore):
     st.markdown(
         '<span style="display:inline-block;width:12px;height:12px;'
         'border-radius:50%;background:#155b8c;margin-right:8px;"></span>'
-        '**Azul:** município vinculado a estudos geocientíficos.',
+        '<strong>Azul:</strong> município vinculado a estudos geocientíficos.',
         unsafe_allow_html=True,
     )
     st.caption(
