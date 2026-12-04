@@ -19,7 +19,8 @@ CORES_OSM = {
     "Ferrovias": "#475569",
     "Rodovias principais": "#2563eb",
 }
-CORES_SGB = ["#7c3aed", "#059669", "#ea580c"]
+CORES_SGB = ["#7c3aed", "#059669", "#ea580c", "#2563eb", "#be123c",
+             "#0891b2", "#a16207", "#65a30d", "#9333ea", "#475569"]
 
 
 def _classificar_osm(elemento):
