@@ -328,10 +328,11 @@ colauto, colmax = st.columns([2,1])
 with colauto:
     auto_extracao = st.toggle("Analisar PDFs automaticamente", value=True, help="Na primeira execução o aplicativo precisa baixar e ler os PDFs. Resultados de arquivos inalterados são mantidos em cache por 24 horas.")
 with colmax:
-    limite_pdfs = st.number_input("Máximo de PDFs por execução", min_value=1, max_value=100, value=15, step=1)
+    limite_pdfs = st.number_input("Máximo de PDFs por execução", min_value=1, max_value=500, value=25, step=25, help="Limite configurável de até 500 PDFs. Em lotes grandes, a análise pode exceder os recursos disponíveis no Streamlit; recomenda-se começar com 25 a 50 PDFs.")
 
 arquivos_pdf = [e for e in tree if e.get("type") == "blob" and e.get("path", "").lower().endswith(".pdf") and (e.get("size") or 0) <= 25 * 1024 * 1024]
 arquivos_pdf = sorted(arquivos_pdf, key=lambda e: e["path"])
+st.caption(f"PDFs elegíveis disponíveis no GitHub: {len(arquivos_pdf)}. Limite configurável: até 500 por execução (arquivos de até 25 MiB).")
 if auto_extracao:
     alvos = arquivos_pdf[:int(limite_pdfs)]
     candidatas, falhas, sem_texto = [], [], []
