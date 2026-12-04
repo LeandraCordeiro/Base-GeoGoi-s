@@ -69,9 +69,13 @@ def preparar_mapa_documental(arvore):
             pass
     posicoes = (pd.concat(locais, ignore_index=True).drop_duplicates("municipio_chave")
                 if locais else pd.DataFrame(columns=["municipio_chave", "latitude", "longitude"]))
-    mapeados = estudos[estudos["municipio"].ne("")].merge(
-        posicoes, how="left", on="municipio_chave",
-        suffixes=("", "_ref")
+    # As coordenadas vazias do catálogo não devem ocultar as coordenadas
+    # municipais das tabelas de referência no merge.
+    para_mapa = estudos[estudos["municipio"].ne("")].drop(
+        columns=["latitude", "longitude"], errors="ignore"
+    )
+    mapeados = para_mapa.merge(
+        posicoes, how="left", on="municipio_chave"
     )
     nao_mapeados = estudos[estudos["municipio"].eq("")].copy()
     sem_coord = mapeados[mapeados["latitude"].isna()].copy()
@@ -107,18 +111,44 @@ def mostrar_mapa_documental(arvore):
                                     value=True, key="mapa_doc_ocorrencias")
     cols[2].metric("Estudos no catálogo", len(estudos))
 
-    fig = go.Figure()
-    if mostrar_ocorr and not ocorr.empty:
+    # Uma linha por município: reúne substâncias mencionadas no cadastro
+    # preliminar, sem multiplicar os pontos quando há várias substâncias.
+    minerais_municipais = pd.DataFrame(
+        columns=["municipio", "latitude", "longitude", "minerais"]
+    )
+    if not ocorr.empty:
         ocorr["latitude"] = pd.to_numeric(ocorr["latitude"], errors="coerce")
         ocorr["longitude"] = pd.to_numeric(ocorr["longitude"], errors="coerce")
-        ocorr = ocorr.dropna(subset=["latitude", "longitude"])
+        ocorr = ocorr.dropna(subset=["latitude", "longitude", "municipio"])
+        ocorr = ocorr[ocorr["latitude"].between(-20, -12)
+                      & ocorr["longitude"].between(-54, -45)].copy()
+        ocorr["municipio"] = ocorr["municipio"].astype(str).str.strip()
+        ocorr["substancia"] = ocorr["substancia"].astype(str).str.strip()
+        ocorr = ocorr[ocorr["municipio"].ne("") & ocorr["substancia"].ne("")]
+        if not ocorr.empty:
+            minerais_municipais = (
+                ocorr.groupby("municipio", as_index=False)
+                .agg(latitude=("latitude", "first"),
+                     longitude=("longitude", "first"),
+                     minerais=("substancia",
+                              lambda v: ", ".join(sorted(set(v)))))
+            )
+
+    fig = go.Figure()
+    if mostrar_ocorr and not minerais_municipais.empty:
         fig.add_trace(go.Scattermap(
-            lat=ocorr["latitude"], lon=ocorr["longitude"],
-            mode="markers", name="Ocorrências preliminares (cadastro)",
-            marker=dict(size=9, color="#df8e39", opacity=0.55),
-            text=[f"{html.escape(str(m))}: {html.escape(str(s))}"
-                  for m, s in zip(ocorr["municipio"], ocorr["substancia"])],
-            hovertemplate="%{text}<br>Cadastro preliminar, não validado<extra></extra>",
+            lat=minerais_municipais["latitude"],
+            lon=minerais_municipais["longitude"],
+            mode="markers", name="Minerais associados (cadastro preliminar)",
+            marker=dict(size=11, color="#df8e39", opacity=0.80),
+            text=[
+                f"<b>{html.escape(str(m))}</b><br>"
+                f"Minerais: {html.escape(str(minerais))}"
+                for m, minerais in zip(minerais_municipais["municipio"],
+                                       minerais_municipais["minerais"])
+            ],
+            hovertemplate="%{text}<br>Cadastro preliminar, não validado"
+                          "<extra></extra>",
         ))
 
     selecionados = com_coord[com_coord["municipio"].isin(filtro)].copy()
@@ -127,9 +157,21 @@ def mostrar_mapa_documental(arvore):
         referencias = agrupado.agg(
             latitude=("latitude", "first"), longitude=("longitude", "first"),
             estudos=("caminho", "nunique")).reset_index()
+        # Minerais textualmente associados ao estudo são separados do
+        # cadastro de ocorrências, que possui validação pendente.
+        def minerais_em_estudos(municipio):
+            termos = set()
+            for entrada in selecionados.loc[
+                selecionados["municipio"] == municipio, "substancia"
+            ].fillna(""):
+                termos.update(v.strip() for v in str(entrada).split(";") if v.strip())
+            return ", ".join(sorted(termos)) or "Não informado no catálogo"
+
         referencias["texto"] = referencias.apply(
             lambda x: f"{html.escape(x['municipio'])}<br>"
-                      f"{int(x['estudos'])} documento(s) com município cadastrado",
+                      f"{int(x['estudos'])} documento(s) com município cadastrado<br>"
+                      f"Substâncias informadas nos estudos: "
+                      f"{html.escape(minerais_em_estudos(x['municipio']))}",
             axis=1
         )
         fig.add_trace(go.Scattermap(
@@ -146,6 +188,32 @@ def mostrar_mapa_documental(arvore):
         legend=dict(orientation="h", y=-0.08),
     )
     st.plotly_chart(fig, use_container_width=True, key="mapa_documental_goias")
+
+    # Legenda localizada ABAIXO do mapa, com correspondência explícita
+    # entre símbolos, categorias de evidência e minerais por município.
+    st.markdown("**Legenda do mapa**")
+    st.markdown(
+        "🟠 **Minerais associados ao município:** registros de "
+        "`ocorrencias_minerais.csv`, ainda preliminares.  "
+        "🔵 **Municípios com estudos:** documentos vinculados pelo catálogo "
+        "geocientífico, não necessariamente depósitos minerais."
+    )
+    if not minerais_municipais.empty:
+        st.markdown("**Minerais associados aos municípios (cadastro preliminar)**")
+        st.dataframe(
+            minerais_municipais[["municipio", "minerais"]].rename(
+                columns={"municipio": "Município", "minerais": "Minerais associados"}
+            ).sort_values("Município"),
+            hide_index=True, use_container_width=True,
+        )
+    else:
+        st.caption("Nenhuma associação município–mineral disponível no cadastro.")
+    st.caption(
+        "Os marcadores representam coordenadas municipais de referência, "
+        "não as posições exatas de minas ou jazidas. Os minerais foram "
+        "extraídos do cadastro preliminar e não constituem comprovação de "
+        "recursos ou reservas."
+    )
 
     st.subheader("Documentos vinculados ao mapa")
     if selecionados.empty:
