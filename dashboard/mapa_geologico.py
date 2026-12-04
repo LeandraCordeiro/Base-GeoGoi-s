@@ -1,5 +1,6 @@
 """Mapa das camadas vetoriais SGB na Base GeoGoiás: SHP, DBF em ZIP e SHP.XZ."""
 from pathlib import Path
+from io import BytesIO
 from tempfile import TemporaryDirectory
 import json
 import lzma
@@ -150,6 +151,99 @@ def nome_camada(caminho):
     pasta = Path(caminho).parent.name
     return NOMES_CAMADAS.get(pasta, pasta.replace("_", " ").title())
 
+def exportar_mapa_png(camadas_selecionadas, limite_geojson=None):
+    """Renderiza imagem estática das feições atualmente exibidas, sem tiles OSM.
+
+    Esta imagem é uma visualização cartográfica do conjunto de geometrias carregado,
+    e não uma captura fiel do mapa interativo ou mapa oficial de litologia.
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from shapely.geometry import shape
+
+    fig, ax = plt.subplots(figsize=(13, 10), dpi=160)
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("#f8fafc")
+    elementos_legenda = []
+
+    if limite_geojson:
+        try:
+            if limite_geojson.get("type") == "FeatureCollection":
+                fronteira = gpd.GeoDataFrame.from_features(
+                    limite_geojson["features"], crs="EPSG:4326"
+                )
+            elif limite_geojson.get("type") == "Feature":
+                fronteira = gpd.GeoDataFrame(
+                    geometry=[shape(limite_geojson["geometry"])], crs="EPSG:4326"
+                )
+            else:
+                fronteira = gpd.GeoDataFrame(
+                    geometry=[shape(limite_geojson)], crs="EPSG:4326"
+                )
+            if not fronteira.empty:
+                fronteira.boundary.plot(ax=ax, color="#B31E35", linewidth=1.5)
+                elementos_legenda.append(
+                    Line2D([0], [0], color="#B31E35", lw=2,
+                           label="Limite estadual — IBGE")
+                )
+        except (ValueError, KeyError, TypeError):
+            pass
+
+    for nome, dados, cor in camadas_selecionadas:
+        if not dados.get("features"):
+            continue
+        gdf = gpd.GeoDataFrame.from_features(
+            dados["features"], crs="EPSG:4326"
+        )
+        if gdf.empty:
+            continue
+        gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty]
+        if gdf.empty:
+            continue
+        polygonos = gdf[gdf.geom_type.isin(["Polygon", "MultiPolygon"])]
+        linhas = gdf[gdf.geom_type.isin(["LineString", "MultiLineString"])]
+        pontos = gdf[gdf.geom_type.isin(["Point", "MultiPoint"])]
+        if not polygonos.empty:
+            polygonos.plot(ax=ax, facecolor=cor, edgecolor=cor,
+                           alpha=0.27, linewidth=0.7)
+        if not linhas.empty:
+            linhas.plot(ax=ax, color=cor, linewidth=1.1, alpha=0.82)
+        if not pontos.empty:
+            pontos.plot(ax=ax, color=cor, markersize=9, alpha=0.85)
+        elementos_legenda.append(
+            Line2D([0], [0], marker="o", linestyle="",
+                   markerfacecolor=cor, markeredgecolor=cor, markersize=8,
+                   label=nome)
+        )
+
+    ax.set_xlim(-53.6, -45.3)
+    ax.set_ylim(-19.7, -12.1)
+    ax.set_aspect(1 / 0.965)  # aproximação visual em coordenadas geográficas
+    ax.set_xlabel("Longitude (graus)")
+    ax.set_ylabel("Latitude (graus)")
+    ax.grid(True, color="#d5dce3", linewidth=0.5, alpha=0.65)
+    ax.set_title("GeoGoiás — Camadas geocientíficas SGB", fontsize=16, pad=15)
+    if elementos_legenda:
+        ax.legend(handles=elementos_legenda, loc="lower left",
+                  fontsize=9, framealpha=0.95)
+    fig.text(
+        0.5, 0.02,
+        "SGB/CPRM e IBGE | Visualização estática sem base OSM | "
+        "Até 1.200 feições por camada | Simbologia ilustrativa",
+        ha="center", fontsize=8, color="#475569"
+    )
+    fig.subplots_adjust(bottom=0.10, top=0.91, left=0.09, right=0.96)
+    arquivo = BytesIO()
+    try:
+        fig.savefig(arquivo, format="png", dpi=160,
+                    facecolor="white", metadata={"Software": "GeoGoias"})
+    finally:
+        plt.close(fig)
+    return arquivo.getvalue()
+
+
 def mostrar_mapa_geologico():
     st.subheader("Mapas geocientíficos do SGB — Goiás")
     camadas = listar_camadas()
@@ -173,6 +267,7 @@ def mostrar_mapa_geologico():
         location=[-15.8, -49.3], zoom_start=6,
         tiles="OpenStreetMap", control_scale=True
     )
+    limite = None
     try:
         limite = carregar_limite_goias()
         contorno = folium.GeoJson(
@@ -193,6 +288,7 @@ def mostrar_mapa_geologico():
             f"nesta execução: {erro_limite}"
         )
     resumo = []
+    camadas_para_png = []
     for i, caminho in enumerate(selecao):
         try:
             with st.spinner("Carregando " + Path(caminho).stem + "..."):
@@ -216,6 +312,7 @@ def mostrar_mapa_geologico():
                     fields=campos, aliases=campos, sticky=False
                 )
             folium.GeoJson(dados, **parametros).add_to(mapa)
+            camadas_para_png.append((nome_camada(caminho), dados, cor))
             resumo.append({
                 "camada": caminho, "total no arquivo": total,
                 "no envelope": envelope, "exibidas": exibidos
@@ -228,12 +325,45 @@ def mostrar_mapa_geologico():
         mapa, height=620, width=None,
         returned_objects=[], key="mapa_sgb_geogoias"
     )
-    st.download_button(
-        label="Baixar mapa interativo (HTML)",
-        data=mapa.get_root().render().encode("utf-8"),
-        file_name="mapa_geocientifico_sgb_goias.html",
-        mime="text/html",
-        key="download_mapa_sgb_html",
+    col_html, col_png = st.columns(2)
+    with col_html:
+        st.download_button(
+            label="Baixar mapa interativo (HTML)",
+            data=mapa.get_root().render().encode("utf-8"),
+            file_name="mapa_geocientifico_sgb_goias.html",
+            mime="text/html",
+            key="download_mapa_sgb_html",
+            use_container_width=True,
+        )
+
+    # Só renderiza a imagem quando solicitado. Evita recalcular mapas
+    # complexos a cada interação do usuário com o Streamlit.
+    chave_png = tuple((nome, len(dados.get("features", [])))
+                      for nome, dados, cor in camadas_para_png)
+    with col_png:
+        if st.button("Preparar imagem PNG", key="preparar_png_sgb",
+                     use_container_width=True):
+            try:
+                with st.spinner("Preparando imagem com as camadas selecionadas..."):
+                    png_bytes = exportar_mapa_png(camadas_para_png, limite)
+                st.session_state["sgb_png_exportado"] = (chave_png, png_bytes)
+            except Exception as exc:
+                st.session_state.pop("sgb_png_exportado", None)
+                st.error(f"Não foi possível gerar a imagem PNG: {exc}")
+        resultado_png = st.session_state.get("sgb_png_exportado")
+        if resultado_png and resultado_png[0] == chave_png:
+            st.download_button(
+                label="Baixar imagem do mapa (PNG)",
+                data=resultado_png[1],
+                file_name="mapa_geocientifico_sgb_goias.png",
+                mime="image/png",
+                key="download_png_sgb",
+                use_container_width=True,
+            )
+    st.caption(
+        "O PNG é uma representação estática das camadas SGB selecionadas e do "
+        "limite do IBGE, sem o fundo OpenStreetMap. A imagem preserva as cores "
+        "ilustrativas e o recorte aproximado exibido no dashboard."
     )
     if resumo:
         st.dataframe(resumo, hide_index=True, use_container_width=True)
