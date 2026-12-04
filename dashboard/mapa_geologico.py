@@ -150,7 +150,17 @@ def nome_camada(caminho):
     pasta = Path(caminho).parent.name
     return NOMES_CAMADAS.get(pasta, pasta.replace("_", " ").title())
 
-
+st_folium(
+    mapa, height=620, width=None,
+    returned_objects=[], key="mapa_sgb_geogoias"
+)
+st.download_button(
+    label="Baixar mapa interativo (HTML)",
+    data=mapa.get_root().render(),
+    file_name="mapa_geocientifico_sgb_goias.html",
+    mime="text/html",
+    key="download_mapa_sgb_html"
+)
 def mostrar_mapa_geologico():
     st.subheader("Mapas geocientíficos do SGB — Goiás")
     camadas = listar_camadas()
