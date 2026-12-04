@@ -11,6 +11,7 @@ import requests
 import streamlit as st
 from streamlit_folium import st_folium
 from p3m_camadas import seletor_p3m, adicionar_p3m
+from exportar_infraestrutura import exportar_png_infraestrutura
 
 CATALOGO = (
     "https://raw.githubusercontent.com/LeandraCordeiro/"
@@ -214,6 +215,60 @@ def mostrar_mapa_infraestrutura():
     adicionar_p3m(m, camadas_sgb)
     folium.LayerControl(collapsed=False).add_to(m)
     st_folium(m, height=570, returned_objects=[], key="infra_mapa")
+    col_html, col_png = st.columns(2)
+    with col_html:
+        st.download_button(
+            "Baixar mapa interativo (HTML)",
+            data=m.get_root().render().encode("utf-8"),
+            file_name="geogoias_polos_infraestrutura.html",
+            mime="text/html",
+            key="infra_download_html",
+            use_container_width=True,
+        )
+
+    # A chave relaciona o PNG ao conjunto atual de consultas; se mudar
+    # polo, raio ou camadas, o download antigo não ficará disponível.
+    chave_exportacao = (
+        chave, atual, len(elementos),
+        tuple((nome, len(geojson.get("features", [])))
+              for nome, titulo, geojson, limitado_sgb in camadas_sgb),
+    )
+    with col_png:
+        if st.button("Preparar imagem PNG", key="infra_preparar_png",
+                     use_container_width=True):
+            try:
+                with st.spinner("Gerando mapa estático das feições consultadas..."):
+                    png = exportar_png_infraestrutura(
+                        municipio, lat, lon, substancias, raio,
+                        elementos, categorias, camadas_sgb,
+                    )
+                st.session_state["infra_png_exportado"] = (chave_exportacao, png)
+            except ModuleNotFoundError as exc:
+                st.session_state.pop("infra_png_exportado", None)
+                st.error(
+                    f"Biblioteca ausente no servidor: {exc.name}. "
+                    "Verifique as dependências do dashboard e reinicie o "
+                    "aplicativo no Streamlit Community Cloud."
+                )
+            except Exception as exc:
+                st.session_state.pop("infra_png_exportado", None)
+                st.error(f"Não foi possível gerar a imagem PNG: {exc}")
+        resultado_png = st.session_state.get("infra_png_exportado")
+        if resultado_png and resultado_png[0] == chave_exportacao:
+            st.download_button(
+                "Baixar imagem do mapa (PNG)",
+                data=resultado_png[1],
+                file_name="geogoias_polos_infraestrutura.png",
+                mime="image/png",
+                key="infra_download_png",
+                use_container_width=True,
+            )
+    st.caption(
+        "A versão PNG representa o polo municipal e apenas as geometrias "
+        "OSM e SGB/P3M efetivamente consultadas, sem o fundo OpenStreetMap. "
+        "Não representa disponibilidade de conexão, capacidade elétrica ou "
+        "distâncias reais de transporte."
+    )
     if atual:
         for cat in categorias:
             linhas.append({
