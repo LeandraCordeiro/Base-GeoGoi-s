@@ -347,6 +347,13 @@ def mostrar_mapa_geologico():
                 with st.spinner("Preparando imagem com as camadas selecionadas..."):
                     png_bytes = exportar_mapa_png(camadas_para_png, limite)
                 st.session_state["sgb_png_exportado"] = (chave_png, png_bytes)
+            except ModuleNotFoundError as exc:
+                st.session_state.pop("sgb_png_exportado", None)
+                st.error(
+                    f"Biblioteca ausente no servidor: {exc.name}. "
+                    "Reinicie o aplicativo no Streamlit Community Cloud para "
+                    "instalar as dependências de dashboard/requirements.txt."
+                )
             except Exception as exc:
                 st.session_state.pop("sgb_png_exportado", None)
                 st.error(f"Não foi possível gerar a imagem PNG: {exc}")
