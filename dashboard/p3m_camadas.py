@@ -13,7 +13,8 @@ import streamlit as st
 WFS = "https://opendata.sgb.gov.br/geoserver/ows"
 PALAVRAS = {
     "Energia": ["energia", "eletric", "transmiss", "subesta", "hidreletr", "termel", "power", "usina", "solar", "eolica"],
-    "Logística": ["ferrov", "rodov", "transport", "logist", "aeroport", "aerodrom", "terminal", "portuar", "estrada", "rail", "highway", "dutov", "gasodut"]
+    "Logística": ["ferrov", "rodov", "transport", "logist", "aeroport", "aerodrom", "terminal", "portuar", "estrada", "rail", "highway", "dutov", "gasodut"],
+    "Recursos minerais e geociências": ["minera", "miner", "geolog", "litolog", "geoquim", "geofis", "ocorr", "jazida", "deposit", "potencial", "recurso", "aflor", "tecton", "hidrogeolog"]
 }
 def normalizar(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(c))
@@ -80,21 +81,47 @@ def seletor_p3m(lat, lon, raio):
                     "Nenhuma camada oficial foi carregada.")
             return []
         por_nome = {n:(t,c) for n,t,c in candidatas}
-        st.caption(f"{len(candidatas)} camadas candidatas identificadas. "
-                   "Isso não significa que todas sejam de infraestrutura de Goiás.")
-        escolhidas = st.multiselect("Selecione até três camadas oficiais",
-                        list(por_nome), max_selections=3,
-                        format_func=lambda n: f"{por_nome[n][1]} — {por_nome[n][0]} [{n}]",
-                        key="p3m_wfs_camadas")
+        st.caption(f"{len(candidatas)} camadas candidatas identificadas no catálogo WFS. "
+                   "A existência no serviço não comprova cobertura em Goiás.")
+        temas = st.multiselect(
+            "Temas do catálogo SGB/P3M",
+            list(PALAVRAS),
+            default=list(PALAVRAS),
+            key="p3m_temas",
+        )
+        opcoes = [
+            nome for nome, titulo, cat in candidatas
+            if any(tema in cat.split(" / ") for tema in temas)
+        ]
+        # Evita deixar seleção inválida quando um tema é desativado.
+        escolhidas_anteriores = st.session_state.get("p3m_wfs_camadas", [])
+        st.session_state["p3m_wfs_camadas"] = [
+            nome for nome in escolhidas_anteriores if nome in opcoes
+        ][:10]
+        escolhidas = st.multiselect(
+            "Selecione até dez camadas oficiais",
+            opcoes,
+            max_selections=10,
+            format_func=lambda n: f"{por_nome[n][1]} — {por_nome[n][0]} [{n}]",
+            key="p3m_wfs_camadas",
+        )
+        st.caption(
+            f"{len(escolhidas)}/10 camadas selecionadas. Cada camada retorna até "
+            "250 feições nesta consulta; resultados extensos podem ser parciais."
+        )
         chave = (round(lat,5), round(lon,5), raio, tuple(escolhidas))
         if st.button("Buscar feições no SGB", disabled=not escolhidas, key="p3m_wfs_busca"):
             retorno, erros = [], []
-            for n in escolhidas:
+            progresso = st.progress(0, text="Consultando camadas do SGB...")
+            for i, n in enumerate(escolhidas, start=1):
                 try:
                     gj, limitado = buscar_geojson(n, round(lat,5), round(lon,5), raio)
                     retorno.append((n, por_nome[n][0], gj, limitado))
                 except (requests.RequestException, ValueError) as exc:
                     erros.append(f"{n}: {exc}")
+                progresso.progress(i / len(escolhidas),
+                                  text=f"Camadas consultadas: {i}/{len(escolhidas)}")
+            progresso.empty()
             st.session_state["p3m_wfs_resultado"] = (chave, retorno, erros)
         salvo = st.session_state.get("p3m_wfs_resultado")
         if salvo and salvo[0] == chave:
@@ -108,7 +135,8 @@ def seletor_p3m(lat, lon, raio):
         return []
 
 def adicionar_p3m(mapa, camadas):
-    cores = ["#7c3aed", "#059669", "#ea580c"]
+    cores = ["#7c3aed", "#059669", "#ea580c", "#2563eb", "#be123c",
+             "#0891b2", "#a16207", "#65a30d", "#9333ea", "#475569"]
     for i,(nome,titulo,gj,limitado) in enumerate(camadas):
         if not gj["features"]:
             continue
