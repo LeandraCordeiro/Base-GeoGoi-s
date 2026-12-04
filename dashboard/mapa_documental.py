@@ -6,6 +6,7 @@ permanecem na tabela, sem ponto inventado.
 """
 from urllib.parse import quote
 from io import StringIO
+from math import cos, pi, sin, radians
 import html
 import re
 
@@ -18,6 +19,30 @@ OWNER = "LeandraCordeiro"
 REPO = "Base-GeoGoi-s"
 ROOT = f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/"
 GITHUB = f"https://github.com/{OWNER}/{REPO}/blob/main/"
+
+# Paleta consistente entre pontos e legenda, independente da ordem dos arquivos.
+CORES_MINERAIS = {
+    "Nióbio": "#7C3AED",
+    "Fosfato": "#16A34A",
+    "Ouro": "#EAB308",
+    "Níquel": "#DC2626",
+    "Terras raras": "#EC4899",
+    "Cobre": "#EA580C",
+    "Prata": "#94A3B8",
+    "Barita": "#0891B2",
+    "Lítio": "#06B6D4",
+    "Grafita": "#64748B",
+    "Estanho": "#8B5CF6",
+    "Cobalto": "#2563EB",
+    "Vermiculita": "#A16207",
+}
+CORES_EXTRAS = ["#0D9488", "#BE123C", "#9333EA", "#0F766E", "#B45309", "#1D4ED8"]
+
+def cor_mineral(nome):
+    if nome in CORES_MINERAIS:
+        return CORES_MINERAIS[nome]
+    # Cor determinística se novas substâncias forem adicionadas ao catálogo.
+    return CORES_EXTRAS[sum(ord(c) for c in nome) % len(CORES_EXTRAS)]
 
 @st.cache_data(ttl=900, show_spinner=False)
 def ler_csv_mapa(caminho):
@@ -135,21 +160,6 @@ def mostrar_mapa_documental(arvore):
             )
 
     fig = go.Figure()
-    if mostrar_ocorr and not minerais_municipais.empty:
-        fig.add_trace(go.Scattermap(
-            lat=minerais_municipais["latitude"],
-            lon=minerais_municipais["longitude"],
-            mode="markers", name="Minerais associados (cadastro preliminar)",
-            marker=dict(size=11, color="#df8e39", opacity=0.80),
-            text=[
-                f"<b>{html.escape(str(m))}</b><br>"
-                f"Minerais: {html.escape(str(minerais))}"
-                for m, minerais in zip(minerais_municipais["municipio"],
-                                       minerais_municipais["minerais"])
-            ],
-            hovertemplate="%{text}<br>Cadastro preliminar, não validado"
-                          "<extra></extra>",
-        ))
 
     selecionados = com_coord[com_coord["municipio"].isin(filtro)].copy()
     if not selecionados.empty:
@@ -177,26 +187,87 @@ def mostrar_mapa_documental(arvore):
         fig.add_trace(go.Scattermap(
             lat=referencias["latitude"], lon=referencias["longitude"],
             mode="markers", name="Municípios vinculados a estudos",
-            marker=dict(size=17, color="#155b8c", opacity=0.9),
+            marker=dict(size=10, color="#155b8c", opacity=0.85),
             text=referencias["texto"],
             hovertemplate="<b>%{text}</b><br>Referência municipal aproximada<extra></extra>",
         ))
+    # Um símbolo por substância, com cor estável e indicada na legenda abaixo.
+    # Quando há minerais diferentes no mesmo município, deslocamento somente
+    # visual em torno da referência municipal evita pontos completamente ocultos.
+    # O popup sempre informa o município verdadeiro; posições NÃO são jazidas.
+    minerais_visiveis = []
+    if mostrar_ocorr and not minerais_municipais.empty:
+        registros = []
+        for row in minerais_municipais.itertuples(index=False):
+            substancias = sorted(set(x.strip() for x in str(row.minerais).split(",") if x.strip()))
+            for j, mineral in enumerate(substancias):
+                n = len(substancias)
+                # Deslocamento máximo de cerca de 6 km, apenas para separar símbolos.
+                angulo = 2 * pi * j / n
+                delta_lat = (0.055 * sin(angulo)) if n > 1 else 0.0
+                delta_lon = ((0.055 / max(cos(radians(row.latitude)), 0.7))
+                             * cos(angulo)) if n > 1 else 0.0
+                registros.append({
+                    "municipio": row.municipio,
+                    "mineral": mineral,
+                    "lat": row.latitude + delta_lat,
+                    "lon": row.longitude + delta_lon,
+                })
+        pontos_minerais = pd.DataFrame(registros)
+        minerais_visiveis = sorted(pontos_minerais["mineral"].unique().tolist())
+        for mineral in minerais_visiveis:
+            dados_mineral = pontos_minerais[pontos_minerais["mineral"] == mineral]
+            fig.add_trace(go.Scattermap(
+                lat=dados_mineral["lat"], lon=dados_mineral["lon"],
+                mode="markers", name=mineral, showlegend=False,
+                marker=dict(size=13, color=cor_mineral(mineral), opacity=0.92),
+                text=[
+                    f"<b>{html.escape(str(municipio))}</b><br>"
+                    f"Mineral associado: {html.escape(mineral)}"
+                    for municipio in dados_mineral["municipio"]
+                ],
+                hovertemplate="%{text}<br>Cadastro preliminar, não validado"
+                              "<br>Marcador deslocado apenas para visualização"
+                              "<extra></extra>",
+            ))
+
     fig.update_layout(
         map=dict(style="open-street-map",
                  center=dict(lat=-15.8, lon=-49.3), zoom=5.7),
         height=580, margin=dict(l=0, r=0, t=5, b=0),
-        legend=dict(orientation="h", y=-0.08),
+        showlegend=False,
     )
     st.plotly_chart(fig, use_container_width=True, key="mapa_documental_goias")
 
     # Legenda localizada ABAIXO do mapa, com correspondência explícita
     # entre símbolos, categorias de evidência e minerais por município.
-    st.markdown("**Legenda do mapa**")
+    st.markdown("**Legenda do mapa — cores por mineral**")
+    if minerais_visiveis:
+        itens_legenda = [
+            '<span style="display:inline-flex;align-items:center;gap:7px;'
+            'margin:0 18px 10px 0;white-space:nowrap;">'
+            f'<span style="display:inline-block;width:13px;height:13px;'
+            f'border-radius:50%;background:{cor_mineral(m)};"></span>'
+            f'{html.escape(m)}</span>'
+            for m in minerais_visiveis
+        ]
+        st.markdown(
+            '<div style="display:flex;flex-wrap:wrap;align-items:center;">'
+            + "".join(itens_legenda) + "</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        st.caption("Ative a exibição dos minerais para visualizar as cores.")
     st.markdown(
-        "🟠 **Minerais associados ao município:** registros de "
-        "`ocorrencias_minerais.csv`, ainda preliminares.  "
-        "🔵 **Municípios com estudos:** documentos vinculados pelo catálogo "
-        "geocientífico, não necessariamente depósitos minerais."
+        '<span style="display:inline-block;width:12px;height:12px;'
+        'border-radius:50%;background:#155b8c;margin-right:8px;"></span>'
+        '**Azul:** município vinculado a estudos geocientíficos.',
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "Cada cor representa uma substância do cadastro preliminar. Em municípios "
+        "com mais de um mineral, os símbolos ficam ligeiramente separados apenas "
+        "para visualização; não são coordenadas de depósitos minerais."
     )
     if not minerais_municipais.empty:
         st.markdown("**Minerais associados aos municípios (cadastro preliminar)**")
