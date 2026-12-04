@@ -105,7 +105,7 @@ def exportar_png_infraestrutura(
         cor = CORES_SGB[indice % len(CORES_SGB)]
         if _desenhar_geojson(ax, geojson, cor):
             legenda.append(Line2D([0], [0], color=cor, lw=2,
-                                  label=f"SGB/P3M: {titulo[:50]}"))
+                                  label=str(titulo)))
 
     # O polo é um ponto de referência municipal, e não uma mina.
     ax.scatter(lon, lat, s=145, color="#dc2626", marker="*",
