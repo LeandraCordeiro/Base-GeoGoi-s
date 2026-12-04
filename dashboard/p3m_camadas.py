@@ -19,6 +19,19 @@ PALAVRAS = {
 def normalizar(s):
     return "".join(c for c in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(c))
 
+def nome_exibicao(titulo, nome_tecnico=""):
+    """Nome legível para seleção e legendas; identificador WFS fica interno."""
+    valor = str(titulo or "").strip()
+    # Oculta endereços e nomes técnicos entre colchetes; conserva título do SGB.
+    valor = re.sub(r"https?://\\S+|www\\.\\S+", "", valor, flags=re.I)
+    valor = re.sub(r"\\s*\\[[^\\]]*(?:https?://|www\\.|[a-z0-9_]+:)[^\\]]*\\]", "", valor, flags=re.I)
+    valor = re.sub(r"\\s*[—–-]\\s*$", "", valor).strip(" -—–[]()")
+    if not valor:
+        valor = str(nome_tecnico).rsplit(":", 1)[-1].replace("_", " ").strip().title()
+    return " ".join(valor.split())
+
+
+
 @st.cache_data(ttl=86400, show_spinner=False)
 def descobrir():
     r = requests.get(WFS, params={"service":"WFS","version":"1.0.0","request":"GetCapabilities"},
@@ -102,7 +115,7 @@ def seletor_p3m(lat, lon, raio):
             "Selecione até dez camadas oficiais",
             opcoes,
             max_selections=10,
-            format_func=lambda n: f"{por_nome[n][1]} — {por_nome[n][0]} [{n}]",
+            format_func=lambda n: nome_exibicao(por_nome[n][0], n),
             key="p3m_wfs_camadas",
         )
         st.caption(
@@ -116,7 +129,7 @@ def seletor_p3m(lat, lon, raio):
             for i, n in enumerate(escolhidas, start=1):
                 try:
                     gj, limitado = buscar_geojson(n, round(lat,5), round(lon,5), raio)
-                    retorno.append((n, por_nome[n][0], gj, limitado))
+                    retorno.append((n, nome_exibicao(por_nome[n][0], n), gj, limitado))
                 except (requests.RequestException, ValueError) as exc:
                     erros.append(f"{n}: {exc}")
                 progresso.progress(i / len(escolhidas),
@@ -142,9 +155,9 @@ def adicionar_p3m(mapa, camadas):
             continue
         cor = cores[i%len(cores)]
         folium.GeoJson(
-            gj, name=f"SGB/P3M: {titulo[:55]}",
+            gj, name=nome_exibicao(titulo, nome),
             style_function=lambda feature,c=cor: {
                 "color":c,"weight":2,"opacity":0.85,"fillColor":c,"fillOpacity":0.15},
             marker=folium.CircleMarker(radius=4, color=cor, fill=True),
-            tooltip=folium.Tooltip(f"Fonte SGB — {titulo} ({nome})"),
+            tooltip=folium.Tooltip(nome_exibicao(titulo, nome)),
         ).add_to(mapa)
