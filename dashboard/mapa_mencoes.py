@@ -97,11 +97,11 @@ def mostrar_mapa_mencoes(evidencias, total_analisados=None):
             lat=pontos["latitude"],
             lon=pontos["longitude"], mode="markers",
             marker=dict(
-                size=(pontos["documentos"].clip(lower=1).pow(0.5) * 5 + 9).clip(upper=40)
-                     if tamanhos else 15,
+                size=(pontos["documentos"].clip(lower=1).pow(0.5) * 1.05 + 5).clip(upper=17)
+                     if tamanhos else 9,
                 color=pontos["documentos"], colorscale="YlOrRd",
                 showscale=True, colorbar=dict(title="PDFs"),
-                opacity=0.83,
+                opacity=0.72,
             ),
             text=[html.escape(str(n)) for n in pontos["municipio"]],
             customdata=pontos[["documentos"]].to_numpy(),
