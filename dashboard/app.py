@@ -78,6 +78,13 @@ def load_repo_csv(rel_path):
     except Exception:
         return None
 
+# Atualização manual das fontes públicas, sem reiniciar o servidor Streamlit.
+if st.sidebar.button("🔄 Atualizar dados do GitHub agora", key="atualizar_inventario"):
+    load_tree.clear()
+    load_catalog.clear()
+    load_repo_csv.clear()
+    st.rerun()
+
 try:
     tree = load_tree()
 except requests.RequestException as e:
@@ -137,7 +144,14 @@ with st.sidebar:
     chosen_types = st.multiselect("Tipo de documento", sorted(df["tipo"].unique()), default=sorted(df["tipo"].unique()))
     search = st.text_input("Pesquisar arquivo ou caminho")
     st.link_button("Abrir repositório", BASE)
-    st.caption("Atualização automática: cache de 15 minutos")
+    st.caption("Inventário: atualização automática em até 15 minutos. Use o botão acima para consultar o GitHub imediatamente.")
+
+st.caption(
+    f"📚 Inventário disponível na branch `main`: **{len(df)} arquivos**, "
+    f"sendo **{int((df['extensao'] == 'pdf').sum())} PDFs**. "
+    "Fonte: API pública do GitHub. "
+    "Se os números não corresponderem ao repositório, clique em 'Atualizar dados do GitHub agora' na barra lateral."
+)
 
 filtered = df[df["categoria"].isin(chosen_categories) & df["extensao"].isin(chosen_extensions) & df["tipo"].isin(chosen_types)].copy()
 if search.strip():
@@ -326,7 +340,7 @@ st.subheader("Extração automática de conteúdo dos PDFs")
 st.caption("Busca textual automática em PDFs do GitHub, com páginas e trechos de evidência. Menções não são comprovação de depósito, nem necessariamente área-objeto do estudo.")
 colauto, colmax = st.columns([2,1])
 with colauto:
-    auto_extracao = st.toggle("Analisar PDFs automaticamente", value=True, help="Na primeira execução o aplicativo precisa baixar e ler os PDFs. Resultados de arquivos inalterados são mantidos em cache por 24 horas.")
+    auto_extracao = st.toggle("Analisar PDFs automaticamente", value=False, help="Ative quando desejar extrair evidências dos PDFs. A análise pode demorar e consumir memória; resultados de documentos inalterados ficam em cache por 24 horas.")
 with colmax:
     limite_pdfs = st.number_input("Máximo de PDFs por execução", min_value=1, max_value=500, value=25, step=25, help="Limite configurável de até 500 PDFs. Em lotes grandes, a análise pode exceder os recursos disponíveis no Streamlit; recomenda-se começar com 25 a 50 PDFs.")
 
