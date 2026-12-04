@@ -347,6 +347,8 @@ with colmax:
 arquivos_pdf = [e for e in tree if e.get("type") == "blob" and e.get("path", "").lower().endswith(".pdf") and (e.get("size") or 0) <= 25 * 1024 * 1024]
 arquivos_pdf = sorted(arquivos_pdf, key=lambda e: e["path"])
 st.caption(f"PDFs elegíveis disponíveis no GitHub: {len(arquivos_pdf)}. Limite configurável: até 500 por execução (arquivos de até 25 MiB).")
+df_mencoes_mapa = pd.DataFrame()  # Base idêntica à utilizada nos gráficos de menções.
+qtd_analisados_mapa = 0
 if auto_extracao:
     alvos = arquivos_pdf[:int(limite_pdfs)]
     candidatas, falhas, sem_texto = [], [], []
@@ -372,6 +374,8 @@ if auto_extracao:
             st.dataframe(pd.DataFrame(falhas, columns=["Arquivo", "Motivo"]), hide_index=True)
     if candidatas:
         df_candidatos = pd.DataFrame(candidatas)
+        df_mencoes_mapa = df_candidatos.copy()
+        qtd_analisados_mapa = len(alvos) - len(falhas)
         st.success(f"{len(df_candidatos)} combinações de termo e página encontradas, pendentes de validação.")
         c_m, c_a = st.columns(2)
         with c_m:
@@ -522,6 +526,8 @@ else:
 try:
     from mapa_documental import mostrar_mapa_documental
     mostrar_mapa_documental(tree)
+    from mapa_mencoes import mostrar_mapa_mencoes
+    mostrar_mapa_mencoes(df_mencoes_mapa, qtd_analisados_mapa)
 except Exception as erro_mapa_documental:
     st.error("Não foi possível carregar o mapa documental de Goiás.")
     st.caption(str(erro_mapa_documental))
