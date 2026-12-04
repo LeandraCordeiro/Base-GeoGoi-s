@@ -23,9 +23,9 @@ def nome_exibicao(titulo, nome_tecnico=""):
     """Nome legível para seleção e legendas; identificador WFS fica interno."""
     valor = str(titulo or "").strip()
     # Oculta endereços e nomes técnicos entre colchetes; conserva título do SGB.
-    valor = re.sub(r"https?://\\S+|www\\.\\S+", "", valor, flags=re.I)
-    valor = re.sub(r"\\s*\\[[^\\]]*(?:https?://|www\\.|[a-z0-9_]+:)[^\\]]*\\]", "", valor, flags=re.I)
-    valor = re.sub(r"\\s*[—–-]\\s*$", "", valor).strip(" -—–[]()")
+    valor = re.sub(r"https?://\S+|www\.\S+", "", valor, flags=re.I)
+    valor = re.sub(r"\s*\[[^\]]*(?:https?://|www\.|[a-z0-9_]+:)[^\]]*\]", "", valor, flags=re.I)
+    valor = re.sub(r"\s*[—–-]\s*$", "", valor).strip(" -—–[]()")
     if not valor:
         valor = str(nome_tecnico).rsplit(":", 1)[-1].replace("_", " ").strip().title()
     return " ".join(valor.split())
